@@ -1785,25 +1785,36 @@ function photoBox(r, slot, x, y, w, h, forPdf, title, sub) {
 }
 function bulCell(r, x, y, w, h, forPdf) {
   const o = [], list = r.bulones || [];
-  const NH = Math.max(22, (h - HB) * 0.42), lh = h - NH, AP_H = 13;
+  const AP_H = 13, ntxt = (r.notas || '').trim(), nLines = ntxt ? ntxt.split('\n').reduce((a, p) => a + Math.max(1, Math.ceil(p.length / Math.floor((w - 6) / (3.4 * 0.5)))), 0) : 0;
+  /* las notas ocupan lo justo (mínimo un renglón) y el resto queda para la bulonería */
+  const NH = Math.min((h - HB) * 0.45, Math.max(AP_H + 14, AP_H + 9 + nLines * 4.5)), lh = h - NH;
   o.push(`<rect x="${x}" y="${y}" width="${w}" height="${HB}" fill="${GRAY}"/><line x1="${x}" y1="${y + HB}" x2="${x + w}" y2="${y + HB}" stroke="${INK}" stroke-width="0.25"/>`);
   o.push(T(x + 3, y + 6.6, 'BULONERÍA', 3.5, { w: 700 }), T(x + 3, y + 10.6, `${list.length ? list.reduce((a, b) => a + (+b.c || 0), 0) + ' unidades · ' + list.length + ' ítems' : 'Lo que va en la bolsa'}`, 2.2, { c: '#777' }));
   if (!forPdf) { const ax = x + w - 22, ay2 = y + 4.2;
     o.push(`<g data-act="faddbul">${hit(x, y, w, HB)}`);
     o.push(`<rect class="upl" x="${ax}" y="${ay2}" width="19" height="5.6" rx="2.8" fill="#fff" stroke="#c5c8cd" stroke-width="0.25"/><path d="M${ax + 3.4} ${ay2 + 2.8} h2.4 M${ax + 4.6} ${ay2 + 1.6} v2.4" stroke="${RED}" stroke-width="0.4" stroke-linecap="round"/>${T(ax + 7.2, ay2 + 3.75, 'Agregar', 2.4, { c: '#333', w: 600 })}</g>`); }
-  const RH = 8.2, maxR = Math.floor((lh - HB - 2) / RH) - (forPdf ? 0 : 1);
-  list.slice(0, maxR).forEach((b, i) => {
-    const yy = y + HB + 1 + i * RH, last = i === maxR - 1 && list.length > maxR;
-    const row = [`<rect x="${x + 2.5}" y="${yy + 1.4}" width="10" height="5.2" rx="1" fill="${RED}"/>`, T(x + 7.5, yy + 5.1, '×' + (b.c || '?'), 2.7, { a: 'middle', c: '#fff', w: 700 }),
-      T(x + 14.5, yy + 4.1, clip(last ? `… y ${list.length - maxR + 1} más` : (b.d || ''), 2.6, w - 18, 0.55), 2.6, { w: 600 }),
-      b.cod && !last ? T(x + 14.5, yy + 7, clip(b.cod + (b.n ? ' · ' + b.n : ''), 1.9, w - 18, 0.55), 1.9, { c: '#888' }) : '',
-      `<line x1="${x + 2}" y1="${yy + RH}" x2="${x + w - 2}" y2="${yy + RH}" stroke="#e3e5e8" stroke-width="0.2"/>`];
-    o.push(forPdf ? row.join('') : `<g data-act="fbul" data-i="${i}">${hit(x + 1, yy + 0.4, w - 2, RH - 0.6)}${row.join('')}</g>`);
-  });
+  /* cada renglón muestra el nombre completo: si no entra en una línea, sigue en la de abajo */
+  const FS = 2.6, LHn = 3.25, tw = w - 18, perLine = Math.max(8, Math.floor(tw / (FS * 0.6)));
+  const wrapT = (t) => { const out = []; let cur = ''; String(t || '').split(/\s+/).forEach(wd => { while (wd.length > perLine) { if (cur) { out.push(cur); cur = ''; } out.push(wd.slice(0, perLine)); wd = wd.slice(perLine); } const nx = (cur + ' ' + wd).trim(); if (nx.length > perLine && cur) { out.push(cur); cur = wd; } else cur = nx; }); if (cur) out.push(cur); return out.length ? out : ['']; };
+  const bottom = y + lh - (forPdf ? 1 : 8.5);
+  let yy = y + HB + 1, shown = 0;
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i], lines = wrapT(b.d), sub = b.cod || b.n ? 1 : 0, rh = Math.max(8.2, 2.4 + lines.length * LHn + sub * 2.9 + 1.2);
+    if (yy + rh > bottom - (i < list.length - 1 ? 7 : 0)) {
+      const more = list.length - i; o.push(forPdf ? T(x + 14.5, yy + 4.6, `… y ${more} más`, 2.6, { w: 700, c: RED }) : `<g data-act="fbul" data-i="${i}">${hit(x + 1, yy + 0.4, w - 2, 6.4)}${T(x + 14.5, yy + 4.6, `… y ${more} más (tocá para ver todo)`, 2.5, { w: 700, c: RED })}</g>`);
+      yy += 7; break;
+    }
+    const row = [`<rect x="${x + 2.5}" y="${yy + 1.4}" width="10" height="5.2" rx="1" fill="${RED}"/>`, T(x + 7.5, yy + 5.1, '×' + (b.c || '?'), 2.7, { a: 'middle', c: '#fff', w: 700 })];
+    lines.forEach((ln, k) => row.push(T(x + 14.5, yy + 4.2 + k * LHn, ln, FS, { w: 600 })));
+    if (sub) row.push(T(x + 14.5, yy + 4.2 + lines.length * LHn + 0.4, clip([b.cod, b.n].filter(Boolean).join(' · '), 1.9, tw, 0.55), 1.9, { c: '#888' }));
+    row.push(`<line x1="${x + 2}" y1="${yy + rh}" x2="${x + w - 2}" y2="${yy + rh}" stroke="#e3e5e8" stroke-width="0.2"/>`);
+    o.push(forPdf ? row.join('') : `<g data-act="fbul" data-i="${i}">${hit(x + 1, yy + 0.4, w - 2, rh - 0.6)}${row.join('')}</g>`);
+    yy += rh; shown++;
+  }
   if (!forPdf) {
-    const ry = y + HB + 1 + Math.min(list.length, maxR) * RH, rh2 = y + lh - ry - 0.5;
+    const ry = yy, rh2 = y + lh - ry - 0.5;
     if (!list.length) o.push(`<g data-act="faddbul">${hit(x + 1, ry, w - 2, rh2)}<rect x="${x + 4}" y="${ry + 3}" width="${w - 8}" height="${rh2 - 6}" rx="1.4" fill="none" stroke="#c9cdd2" stroke-width="0.3" stroke-dasharray="1.6 1.2"/><circle cx="${x + w / 2}" cy="${ry + rh2 / 2 - 4}" r="5" fill="#fff" stroke="${RED}" stroke-width="0.5"/><path d="M${x + w / 2 - 2.2} ${ry + rh2 / 2 - 4} h4.4 M${x + w / 2} ${ry + rh2 / 2 - 6.2} v4.4" stroke="${RED}" stroke-width="0.6" stroke-linecap="round"/>${T(x + w / 2, ry + rh2 / 2 + 6, 'Tocá para agregar bulonería', 2.7, { a: 'middle', c: '#8a9099', w: 600 })}</g>`);
-    else o.push(`<g data-act="faddbul">${hit(x + 1, ry, w - 2, Math.max(RH, rh2))}<path d="M${x + 5} ${ry + 4.2} h3 M${x + 6.5} ${ry + 2.7} v3" stroke="${RED}" stroke-width="0.5" stroke-linecap="round"/>${T(x + 10.5, ry + 5.1, 'Agregar otro', 2.6, { c: '#555', w: 600 })}</g>`);
+    else o.push(`<g data-act="faddbul">${hit(x + 1, ry, w - 2, Math.max(7, rh2))}<path d="M${x + 5} ${ry + 4.2} h3 M${x + 6.5} ${ry + 2.7} v3" stroke="${RED}" stroke-width="0.5" stroke-linecap="round"/>${T(x + 10.5, ry + 5.1, 'Agregar otro', 2.6, { c: '#555', w: 600 })}</g>`);
   } else if (!list.length) o.push(T(x + w / 2, y + HB + (lh - HB) / 2 + 1, 'Sin bulonería cargada', 2.5, { a: 'middle', c: '#9a9ea4' }));
   const ny = y + lh, nota = r.notas || '';
   const nt = [`<rect x="${x}" y="${ny}" width="${w}" height="${NH}" fill="#fafafa"/>`, forPdf ? '' : hit(x, ny, w, NH), `<line x1="${x}" y1="${ny}" x2="${x + w}" y2="${ny}" stroke="${INK}" stroke-width="0.25"/>`, T(x + 3, ny + 4.4, 'NOTAS / DETALLES', 2.4, { w: 700, ls: 0.3 })];

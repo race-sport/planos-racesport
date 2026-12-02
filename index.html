@@ -194,7 +194,16 @@ body.m-foto #btnNew, body.m-foto #btnEd, body.m-foto #btnUndo, body.m-foto #btnB
 .pop .photoacts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px } .pop .photoacts .pbtn { padding: 12px 10px }
 .pop .row2 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px }
 .lightbox { position: fixed; inset: 0; z-index: 70; background: rgba(8,9,10,.88); display: grid; place-items: center; padding: 24px; cursor: zoom-out; animation: up .15s ease-out }
-.lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 20px 60px rgba(0,0,0,.5) }
+.lightbox img { display: block; width: auto; height: auto; max-width: calc(100vw - 48px); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); object-fit: contain; background: #fff; box-shadow: 0 20px 60px rgba(0,0,0,.5) }
+/* ajustar foto */
+.adj-frame { position: relative; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; touch-action: none; cursor: grab; margin: 12px 0 }
+.adj-frame.drag { cursor: grabbing } .adj-frame img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; user-select: none }
+.adj-frame::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: 8px; pointer-events: none }
+.adj-ctl { display: grid; gap: 12px; padding-bottom: 6px } .adj-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.adj-row label { font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); width: 74px }
+.adj-row input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); height: 32px }
+.adj-row .pbtn { padding: 10px 14px } .adj-row output { font-family: var(--f-mono); font-size: .85rem; width: 48px; text-align: right }
+.adj-hint { font-size: .82rem; color: var(--muted) }
 .lightbox button { position: absolute; top: 16px; right: 16px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #fff; color: #111; font-size: 1.2rem; cursor: pointer }
 /* bulonería: lista de sugerencias propia */
 .pop .bsug { display: grid; gap: 2px; max-height: 210px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px; margin-top: -4px }
@@ -1771,6 +1780,13 @@ function buildFotoDoc() {
   S.pages = pages;
 }
 const CAM = (x, y, s, c = '#8a9099') => `<g transform="translate(${x} ${y}) scale(${s})" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7.5h3.2l1.6-2.5h6.4l1.6 2.5H19a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 19H3a1.5 1.5 0 0 1-1.5-1.5V9A1.5 1.5 0 0 1 3 7.5Z"/><circle cx="11" cy="12.6" r="3.6"/><path d="M17.6 4v3M16.1 5.5h3" stroke="${RED}"/></g>`;
+/* medidas del área de foto de cada recuadro (mm), iguales a las de la hoja */
+function photoArea(slot) { const pw = AW - PANEL_W - G, dh = 40, mh = AH - dh - G, dw = (pw - 3 * G) / 4; return slot === 'main' ? { aw: pw - 3, ah: mh - HB - 3 } : { aw: dw - 3, ah: dh - 7.5 - 3 }; }
+function adjGeom(a, aw, ah) {
+  const t = (a.r || 0) * Math.PI / 180, c = Math.abs(Math.cos(t)), sn = Math.abs(Math.sin(t)), ar = a.ar || 1;
+  const k = Math.min(aw / (ar * c + sn), ah / (ar * sn + c));
+  return { iw: ar * k, ih: k, cx: aw / 2 + (a.x || 0) * aw, cy: ah / 2 + (a.y || 0) * ah, r: a.r || 0, z: a.z || 1 };
+}
 function photoBox(r, slot, x, y, w, h, forPdf, title, sub) {
   const ph = slotPhoto(r.codigo, r, slot), big = slot === 'main', hh = big ? HB : 7.5, o = [];
   o.push(`<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="${GRAY}"/><line x1="${x}" y1="${y + hh}" x2="${x + w}" y2="${y + hh}" stroke="${INK}" stroke-width="0.25"/>`);
@@ -1786,7 +1802,10 @@ function photoBox(r, slot, x, y, w, h, forPdf, title, sub) {
   const src = ph && (forPdf ? (S.imgData && S.imgData[ph.u]) : ph.u);
   if (src) {
     o.push(`<rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" fill="${ph.d ? '#fff' : '#f6f7f8'}"/>`);
-    o.push(`<image href="${esc(src)}" x="${ax}" y="${ay}" width="${aw}" height="${ah}" preserveAspectRatio="xMidYMid meet"/>`);
+    if (ph.adj && ph.adj.ar) {
+      const g = adjGeom(ph.adj, aw, ah), id = ('cp' + r.codigo + slot).replace(/[^A-Za-z0-9]/g, '');
+      o.push(`<clipPath id="${id}"><rect x="${ax}" y="${ay}" width="${aw}" height="${ah}"/></clipPath><g clip-path="url(#${id})"><g transform="translate(${(ax + g.cx).toFixed(3)} ${(ay + g.cy).toFixed(3)}) rotate(${g.r}) scale(${g.z})"><image href="${esc(src)}" x="${(-g.iw / 2).toFixed(3)}" y="${(-g.ih / 2).toFixed(3)}" width="${g.iw.toFixed(3)}" height="${g.ih.toFixed(3)}" preserveAspectRatio="none"/></g></g>`);
+    } else o.push(`<image href="${esc(src)}" x="${ax}" y="${ay}" width="${aw}" height="${ah}" preserveAspectRatio="xMidYMid meet"/>`);
     if (!forPdf) o.push(`<g data-act="fphoto" data-slot="${slot}" data-has="1">${hit(ax, ay, aw, ah).replace('class="hit"', 'class="hit ph"')}</g>`);
   } else if (!forPdf) {
     const s = big ? 1.5 : 0.75, iw = 22 * s;
@@ -1977,6 +1996,7 @@ function photoMenu(t, code) {
   if (DD && DD.btn === t) return closeDD(); closeDD(); closePop();
   const opts = [['cam', ph ? 'Reemplazar: sacar foto' : 'Sacar foto'], ['file', ph ? 'Reemplazar: elegir archivo' : 'Elegir archivo']];
   if (CONFIG.DRIVE_FOTOS_URL) opts.push(['drive', ph ? `Reemplazar: elegir del Drive (${code})` : `Elegir del Drive (${code})`]);
+  if (ph) opts.push(['adj', 'Ajustar: girar y acercar']);
   opts.push(['view', 'Ver grande']);
   if (ph && ph.src !== 'drive') opts.push(['del', dv ? 'Volver a la de la app de fotos' : 'Quitar foto']);
   const el = document.createElement('div'); el.className = 'dd cond pmenu'; el.setAttribute('role', 'menu');
@@ -1992,6 +2012,7 @@ function photoMenu(t, code) {
     if (k === 'view') return viewPhoto(ph.u);
     if (k === 'del') return delPhoto(code, slot);
     if (k === 'drive') return drivePicker(code, slot);
+    if (k === 'adj') return adjustPhoto(code, slot);
     putPhoto(code, slot, await pickImage(k === 'cam'));
   });
 }
@@ -2027,6 +2048,64 @@ async function drivePicker(code, slot) {
     console.warn(e);
     el.querySelector('[data-g]').innerHTML = `<div class="bs-empty">No pude leer la carpeta del Drive. ${/script viejo/.test(e.message) ? 'Falta actualizar el script de Google (fotos_drive.gs) con la versión nueva.' : 'Revisá la conexión y probá de nuevo.'}</div>`;
   }
+}
+async function adjustPhoto(code, slot) {
+  closePop(); closeDD();
+  let r = embRow(code), ph = slotPhoto(code, r, slot); if (!ph) return;
+  if (ph.d && !ph.trimmed) { toast('Preparando la foto…', 0); await trimDrive(ph.d); r = embRow(code); ph = slotPhoto(code, r, slot); }
+  const { aw, ah } = photoArea(slot), a0 = ph.adj || {};
+  const st = { q: Math.round(((a0.r || 0) - (((a0.r || 0) % 90 + 135) % 90 - 45)) / 90), f: ((a0.r || 0) % 90 + 135) % 90 - 45, z: a0.z || 1, x: a0.x || 0, y: a0.y || 0, ar: a0.ar || 0 };
+  const back = document.createElement('div'); back.className = 'bs-back';
+  const el = document.createElement('div'); el.className = 'bsheet'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Ajustar foto');
+  el.innerHTML = `<div class="bs-grip" aria-hidden="true"></div><header><div><small>Ajustar foto · ${esc(code)}</small><b>${slot === 'main' ? 'Producto terminado' : 'Detalle ' + (slot + 1)}</b></div><button type="button" class="pbtn pri" data-ok>Guardar</button></header>
+    <div class="bs-body"><div class="adj-frame" data-fr style="aspect-ratio:${aw.toFixed(2)} / ${ah.toFixed(2)}"><img data-im alt="" src="${esc(ph.u)}"></div>
+      <div class="adj-ctl">
+        <div class="adj-row"><label>Girar</label><button type="button" class="pbtn" data-rotl>⟲ 90°</button><button type="button" class="pbtn" data-rotr>⟳ 90°</button></div>
+        <div class="adj-row"><label>Inclinar</label><input type="range" data-f min="-45" max="45" step="0.5" value="${st.f}"><output data-fo></output></div>
+        <div class="adj-row"><label>Acercar</label><input type="range" data-z min="1" max="4" step="0.01" value="${st.z}"><output data-zo></output></div>
+        <div class="adj-row"><button type="button" class="pbtn ghost" data-reset>Encajar de nuevo</button><span class="sp" style="flex:1"></span><button type="button" class="pbtn ghost" data-x>Cancelar</button></div>
+        <div class="adj-hint">Arrastrá la foto para moverla dentro del recuadro. En la PC también podés acercar con la rueda del mouse. El recuadro rojo es lo que se ve en la hoja.</div>
+      </div></div>`;
+  document.body.append(back, el); requestAnimationFrame(() => { back.classList.add('open'); el.classList.add('open'); });
+  const fr = el.querySelector('[data-fr]'), im = el.querySelector('[data-im]'), $f = el.querySelector('[data-f]'), $z = el.querySelector('[data-z]');
+  const adj = () => ({ r: +(st.q * 90 + st.f).toFixed(2), z: +st.z.toFixed(3), x: +st.x.toFixed(4), y: +st.y.toFixed(4), ar: +st.ar.toFixed(4) });
+  const paint = () => {
+    if (!st.ar) return; const W = fr.clientWidth, k = W / aw, g = adjGeom(adj(), aw, ah);
+    im.style.width = (g.iw * k) + 'px'; im.style.height = (g.ih * k) + 'px';
+    im.style.transform = `translate(${g.cx * k}px, ${g.cy * k}px) rotate(${g.r}deg) scale(${g.z}) translate(-50%, -50%)`;
+    el.querySelector('[data-fo]').textContent = st.f.toFixed(1).replace('.0', '') + '°'; el.querySelector('[data-zo]').textContent = st.z.toFixed(2).replace(/\.?0+$/, '') + '×';
+  };
+  const ready = () => { if (!st.ar) st.ar = im.naturalWidth / im.naturalHeight || 1; paint(); };
+  if (im.complete && im.naturalWidth) ready(); else im.onload = ready;
+  el.querySelector('[data-rotl]').onclick = () => { st.q -= 1; paint(); };
+  el.querySelector('[data-rotr]').onclick = () => { st.q += 1; paint(); };
+  $f.oninput = () => { st.f = +$f.value; paint(); };
+  $z.oninput = () => { st.z = +$z.value; paint(); };
+  el.querySelector('[data-reset]').onclick = () => { st.q = 0; st.f = 0; st.z = 1; st.x = 0; st.y = 0; $f.value = 0; $z.value = 1; paint(); };
+  fr.addEventListener('wheel', (e) => { e.preventDefault(); st.z = Math.min(4, Math.max(1, st.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08))); $z.value = st.z; paint(); }, { passive: false });
+  const pts = new Map(); let base = null;
+  fr.addEventListener('pointerdown', (e) => { fr.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); fr.classList.add('drag');
+    const v = [...pts.values()]; base = { x: st.x, y: st.y, z: st.z, p: v[0], d: v.length > 1 ? Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y) : 0 }; });
+  fr.addEventListener('pointermove', (e) => { if (!pts.has(e.pointerId) || !base) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); const v = [...pts.values()], W = fr.clientWidth, H = fr.clientHeight;
+    if (v.length > 1 && base.d) { st.z = Math.min(4, Math.max(1, base.z * Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y) / base.d)); $z.value = st.z; }
+    else { st.x = Math.max(-1, Math.min(1, base.x + (v[0].x - base.p.x) / W)); st.y = Math.max(-1, Math.min(1, base.y + (v[0].y - base.p.y) / H)); }
+    paint(); });
+  const up = (e) => { pts.delete(e.pointerId); fr.classList.remove('drag'); const v = [...pts.values()]; base = v.length ? { x: st.x, y: st.y, z: st.z, p: v[0], d: 0 } : null; };
+  fr.addEventListener('pointerup', up); fr.addEventListener('pointercancel', up);
+  const ro = new ResizeObserver(paint); ro.observe(fr);
+  const close = () => { ro.disconnect(); document.removeEventListener('keydown', kk); el.classList.remove('open'); back.classList.remove('open'); setTimeout(() => { el.remove(); back.remove(); }, 300); };
+  const kk = (e) => { if (e.key === 'Escape') close(); }; document.addEventListener('keydown', kk);
+  el.querySelector('[data-x]').onclick = close; back.onclick = close;
+  el.querySelector('[data-ok]').onclick = async () => {
+    const a = adj(); close();
+    const neutral = !a.r && a.z === 1 && !a.x && !a.y;
+    const withAdj = (o) => { const n = { ...o }; delete n.u; delete n.src; delete n.trimmed; if (o.u && !o.d) n.u = o.u; if (neutral) delete n.adj; else n.adj = a; return n; };
+    try {
+      if (slot === 'main') { const baseObj = r.foto || { d: driveOf(code) }; await saveEmb(code, { foto: withAdj(baseObj) }, 'Ajustó la foto del producto terminado'); }
+      else { const d = [...(r.detalles || [])]; d[slot] = withAdj(d[slot]); await saveEmb(code, { detalles: d }, `Ajustó la foto de detalle ${slot + 1}`); }
+      toast('Foto ajustada');
+    } catch (e) { writeFail(e); }
+  };
 }
 function viewPhoto(u) {
   const el = document.createElement('div'); el.className = 'lightbox'; el.innerHTML = `<img src="${esc(u)}" alt="Foto del producto"><button type="button" aria-label="Cerrar">✕</button>`;

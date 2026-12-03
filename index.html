@@ -2020,7 +2020,7 @@ function photoMenu(t, code) {
     const b = e.target.closest('[data-pm]'); if (!b) return; const k = b.dataset.pm;
     if (k === 'del' && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Seguro? Tocá de nuevo'; return; }
     closeDD();
-    if (k === 'view') return viewPhoto(ph.u, ph.d ? driveUrl(ph.d, 3000) : null);
+    if (k === 'view') return viewPhoto(ph.u, ph.d ? driveUrl(ph.d, 3000) : null, ph.adj && ph.adj.r);
     if (k === 'del') return delPhoto(code, slot);
     if (k === 'drive') return drivePicker(code, slot);
     if (k === 'adj') return adjustPhoto(code, slot);
@@ -2120,14 +2120,20 @@ async function adjustPhoto(code, slot) {
 }
 /* ver la foto grande: rueda del mouse o pellizco para acercar (hacia donde apuntás), arrastrar para recorrer,
    doble clic para acercar/volver, Esc o clic afuera para cerrar */
-function viewPhoto(u, hi) {
+function viewPhoto(u, hi, rot) {
   const el = document.createElement('div'); el.className = 'lightbox';
   el.innerHTML = `<img src="${esc(u)}" alt="Foto del producto" draggable="false"><button type="button" class="lb-x" aria-label="Cerrar">✕</button>
     <div class="lb-z" role="toolbar" aria-label="Zoom"><button type="button" data-zo aria-label="Alejar">−</button><output data-zv>100%</output><button type="button" data-zi aria-label="Acercar">+</button><button type="button" data-z1 class="lb-fit">Ajustar</button></div>
     <div class="lb-hint">Rueda del mouse para acercar · mantené apretado el clic y mové para recorrer · doble clic: acercar / volver</div>`;
   document.body.appendChild(el);
   const img = el.querySelector('img'), zv = el.querySelector('[data-zv]');
-  if (hi) { const big = new Image(); big.onload = () => { img.src = hi; }; big.src = hi; }
+  /* si la foto se giró en la hoja, se muestra girada igual */
+  const rotar = (src) => new Promise((ok, ko) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => {
+      const t = rot * Math.PI / 180, c = Math.abs(Math.cos(t)), sn = Math.abs(Math.sin(t)), W = im.naturalWidth, H = im.naturalHeight, cv = document.createElement('canvas');
+      cv.width = Math.round(W * c + H * sn); cv.height = Math.round(W * sn + H * c); const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+      g.translate(cv.width / 2, cv.height / 2); g.rotate(t); g.drawImage(im, -W / 2, -H / 2); try { ok(cv.toDataURL('image/jpeg', 0.92)); } catch (e) { ko(e); } }; im.onerror = ko; im.src = src; });
+  if (rot && Math.abs(rot % 360) > 0.01) { img.style.visibility = 'hidden'; rotar(hi || u).catch(() => rotar(u)).then(d => { img.src = d; }).catch(() => {}).then(() => { img.style.visibility = ''; }); }
+  else if (hi) { const big = new Image(); big.onload = () => { img.src = hi; }; big.src = hi; }
   let s = 1, tx = 0, ty = 0, moved = false;
   const MAX = 8;
   const base = () => { const r = img.getBoundingClientRect(); return { left: r.left - tx, top: r.top - ty, w: r.width / s, h: r.height / s }; };
@@ -2187,7 +2193,7 @@ function photoPop(t, code) {
   el.querySelector('[data-cam]').onclick = async () => { closePop(); putPhoto(code, slot, await pickImage(true)); };
   el.querySelector('[data-file]').onclick = async () => { closePop(); putPhoto(code, slot, await pickImage(false)); };
   const dr = el.querySelector('[data-drv]'); if (dr) dr.onclick = () => { closePop(); drivePicker(code, slot); };
-  const v = el.querySelector('[data-view]'); if (v) v.onclick = () => { closePop(); viewPhoto(ph.u, ph.d ? driveUrl(ph.d, 3000) : null); };
+  const v = el.querySelector('[data-view]'); if (v) v.onclick = () => { closePop(); viewPhoto(ph.u, ph.d ? driveUrl(ph.d, 3000) : null, ph.adj && ph.adj.r); };
   const d = el.querySelector('[data-del]'); if (d) d.onclick = () => { if (!d.dataset.sure) { d.dataset.sure = 1; d.textContent = dv ? '¿Seguro? Tocá de nuevo' : '¿Quitar? Tocá de nuevo'; d.className = 'pbtn red'; return; } closePop(); delPhoto(code, slot); };
 }
 
@@ -2330,7 +2336,7 @@ function fotoAct(t, act, pageEl, ev) {
   const pg = S.pages[+pageEl.dataset.no - 1]; if (!pg || pg.type !== 'foto') return;
   const code = pg.code, r = embRow(code);
   if (S.embOff) return toast('Falta crear la tabla de embalaje en Supabase (archivo 10_embalaje.sql).', 6000);
-  if (act === 'fphoto') { if (t.dataset.has) { const sl = t.dataset.slot === 'main' ? 'main' : +t.dataset.slot, ph = slotPhoto(code, r, sl); return ph && viewPhoto(ph.u, ph.d ? driveUrl(ph.d, 3000) : null); } return t.dataset.menu ? photoMenu(t, code) : photoPop(t, code); }
+  if (act === 'fphoto') { if (t.dataset.has) { const sl = t.dataset.slot === 'main' ? 'main' : +t.dataset.slot, ph = slotPhoto(code, r, sl); return ph && viewPhoto(ph.u, ph.d ? driveUrl(ph.d, 3000) : null, ph.adj && ph.adj.r); } return t.dataset.menu ? photoMenu(t, code) : photoPop(t, code); }
   if (act === 'fconj') return editProducto(t, code);
   if (act === 'faddbul') return bulSheet(code, null);
   if (act === 'fbul') return bulSheet(code, +t.dataset.i);

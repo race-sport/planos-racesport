@@ -198,7 +198,13 @@ body.m-foto #btnNew, body.m-foto #btnEd, body.m-foto #btnUndo, body.m-foto #btnB
 .page .hit.ph { cursor: zoom-in }
 .pop .photoacts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px } .pop .photoacts .pbtn { padding: 12px 10px }
 .pop .row2 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px }
-.lightbox { position: fixed; inset: 0; z-index: 70; background: rgba(8,9,10,.88); display: grid; place-items: center; padding: 24px; cursor: zoom-out; animation: up .15s ease-out }
+.lightbox { position: fixed; inset: 0; z-index: 70; background: rgba(8,9,10,.92); display: grid; place-items: center; padding: 24px; cursor: zoom-out; animation: up .15s ease-out; touch-action: none; overflow: hidden; user-select: none }
+.lightbox img { transform-origin: 0 0; cursor: zoom-in; will-change: transform } .lightbox.zoomed img { cursor: grab } .lightbox.drag img { cursor: grabbing }
+.lb-z { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; background: rgba(20,22,25,.92); border: 1px solid rgba(255,255,255,.14); border-radius: 99px; padding: 5px; cursor: default }
+.lb-z button { position: static !important; width: 40px !important; height: 40px !important; border-radius: 50% !important; background: transparent !important; color: #fff !important; font-size: 1.3rem !important; font-weight: 700 }
+.lb-z button:hover { background: rgba(255,255,255,.12) !important } .lb-z .lb-fit { width: auto !important; border-radius: 99px !important; font-size: .82rem !important; padding: 0 14px; letter-spacing: .04em }
+.lb-z output { min-width: 54px; text-align: center; color: #fff; font: 600 .85rem var(--f-mono, monospace) }
+.lb-hint { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); color: #fff; background: rgba(20,22,25,.85); padding: 8px 14px; border-radius: 99px; font-size: .82rem; pointer-events: none; transition: opacity .5s } .lb-hint.off { opacity: 0 }
 .lightbox img { display: block; width: auto; height: auto; max-width: calc(100vw - 48px); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); object-fit: contain; background: #fff; box-shadow: 0 20px 60px rgba(0,0,0,.5) }
 /* ajustar foto */
 .adj-frame { position: relative; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; touch-action: none; cursor: grab; margin: 12px 0 }
@@ -2014,7 +2020,7 @@ function photoMenu(t, code) {
     const b = e.target.closest('[data-pm]'); if (!b) return; const k = b.dataset.pm;
     if (k === 'del' && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Seguro? Tocá de nuevo'; return; }
     closeDD();
-    if (k === 'view') return viewPhoto(ph.u);
+    if (k === 'view') return viewPhoto(ph.u, ph.d ? driveUrl(ph.d, 3000) : null);
     if (k === 'del') return delPhoto(code, slot);
     if (k === 'drive') return drivePicker(code, slot);
     if (k === 'adj') return adjustPhoto(code, slot);
@@ -2112,10 +2118,65 @@ async function adjustPhoto(code, slot) {
     } catch (e) { writeFail(e); }
   };
 }
-function viewPhoto(u) {
-  const el = document.createElement('div'); el.className = 'lightbox'; el.innerHTML = `<img src="${esc(u)}" alt="Foto del producto"><button type="button" aria-label="Cerrar">✕</button>`;
-  document.body.appendChild(el); const close = () => { el.remove(); document.removeEventListener('keydown', k); }; const k = (e) => { if (e.key === 'Escape') close(); };
-  el.onclick = close; document.addEventListener('keydown', k);
+/* ver la foto grande: rueda del mouse o pellizco para acercar (hacia donde apuntás), arrastrar para recorrer,
+   doble clic para acercar/volver, Esc o clic afuera para cerrar */
+function viewPhoto(u, hi) {
+  const el = document.createElement('div'); el.className = 'lightbox';
+  el.innerHTML = `<img src="${esc(u)}" alt="Foto del producto" draggable="false"><button type="button" class="lb-x" aria-label="Cerrar">✕</button>
+    <div class="lb-z" role="toolbar" aria-label="Zoom"><button type="button" data-zo aria-label="Alejar">−</button><output data-zv>100%</output><button type="button" data-zi aria-label="Acercar">+</button><button type="button" data-z1 class="lb-fit">Ajustar</button></div>
+    <div class="lb-hint">Rueda del mouse para acercar · mantené apretado el clic y mové para recorrer · doble clic: acercar / volver</div>`;
+  document.body.appendChild(el);
+  const img = el.querySelector('img'), zv = el.querySelector('[data-zv]');
+  if (hi) { const big = new Image(); big.onload = () => { img.src = hi; }; big.src = hi; }
+  let s = 1, tx = 0, ty = 0, moved = false;
+  const MAX = 8;
+  const base = () => { const r = img.getBoundingClientRect(); return { left: r.left - tx, top: r.top - ty, w: r.width / s, h: r.height / s }; };
+  const clampPan = () => {
+    const b = base(), W = innerWidth, H = innerHeight, w = b.w * s, h = b.h * s, m = 60;
+    const minX = Math.min(0, W - m - b.left - w), maxX = Math.max(0, m - b.left), minY = Math.min(0, H - m - b.top - h), maxY = Math.max(0, m - b.top);
+    if (s === 1) { tx = 0; ty = 0; } else { tx = Math.min(maxX, Math.max(minX, tx)); ty = Math.min(maxY, Math.max(minY, ty)); }
+  };
+  const paint = (anim) => { clampPan(); img.style.transition = anim ? 'transform .2s ease' : 'none'; img.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`; zv.textContent = Math.round(s * 100) + '%'; el.classList.toggle('zoomed', s > 1); };
+  const zoomAt = (ns, cx, cy, anim) => {
+    ns = Math.min(MAX, Math.max(1, ns)); const b = base();
+    if (cx == null) { cx = b.left + tx + b.w * s / 2; cy = b.top + ty + b.h * s / 2; }
+    const px = (cx - b.left - tx) / s, py = (cy - b.top - ty) / s;
+    tx = cx - b.left - px * ns; ty = cy - b.top - py * ns; s = ns; paint(anim);
+  };
+  el.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(s * Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * (e.ctrlKey ? 0.008 : 0.0015)), e.clientX, e.clientY); }, { passive: false });
+  const pts = new Map(); let st = null;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button, .lb-z')) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false;
+    const v = [...pts.values()];
+    st = v.length > 1 ? { pinch: true, d: Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y), s, cx: (v[0].x + v[1].x) / 2, cy: (v[0].y + v[1].y) / 2 } : { x: e.clientX, y: e.clientY, tx, ty };
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId) || !st) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); const v = [...pts.values()];
+    if (st.pinch && v.length > 1) { moved = true; zoomAt(st.s * Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y) / st.d, st.cx, st.cy); return; }
+    if (!st.pinch && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 4) { if (!moved) { try { el.setPointerCapture(e.pointerId); } catch (er) {} } moved = true; if (s > 1) { tx = st.tx + e.clientX - st.x; ty = st.ty + e.clientY - st.y; paint(); el.classList.add('drag'); } }
+  });
+  const up = (e) => { pts.delete(e.pointerId); el.classList.remove('drag'); const v = [...pts.values()]; st = v.length ? { x: v[0].x, y: v[0].y, tx, ty } : null; };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  let lastTap = 0;
+  el.addEventListener('click', (e) => {
+    if (e.target.closest('.lb-z')) return;
+    if (e.target.closest('.lb-x')) return close();
+    if (moved) { moved = false; return; }
+    const ir = img.getBoundingClientRect(), onImg = e.clientX >= ir.left && e.clientX <= ir.right && e.clientY >= ir.top && e.clientY <= ir.bottom;
+    if (onImg) { if (e.pointerType === 'touch') { const now = Date.now(); if (now - lastTap < 320) { lastTap = 0; if (s > 1.05) { s = 1; paint(true); } else zoomAt(2.5, e.clientX, e.clientY, true); } else lastTap = now; } return; }
+    if (s > 1) { s = 1; paint(true); return; }
+    close();
+  });
+  el.addEventListener('dblclick', (e) => { const ir = img.getBoundingClientRect(); if (e.clientX < ir.left || e.clientX > ir.right || e.clientY < ir.top || e.clientY > ir.bottom) return; if (s > 1.05) { s = 1; paint(true); } else zoomAt(2.5, e.clientX, e.clientY, true); });
+  el.querySelector('[data-zi]').onclick = () => zoomAt(s * 1.5, null, null, true);
+  el.querySelector('[data-zo]').onclick = () => zoomAt(s / 1.5, null, null, true);
+  el.querySelector('[data-z1]').onclick = () => { s = 1; paint(true); };
+  const k = (e) => { if (e.key === 'Escape') close(); else if (e.key === '+' || e.key === '=') zoomAt(s * 1.5, null, null, true); else if (e.key === '-') zoomAt(s / 1.5, null, null, true); else if (e.key === '0') { s = 1; paint(true); } };
+  const onR = () => paint();
+  function close() { el.remove(); document.removeEventListener('keydown', k); removeEventListener('resize', onR); }
+  document.addEventListener('keydown', k); addEventListener('resize', onR);
+  setTimeout(() => el.querySelector('.lb-hint') && el.querySelector('.lb-hint').classList.add('off'), 2600);
 }
 function photoPop(t, code) {
   const slot = t.dataset.slot === 'main' ? 'main' : +t.dataset.slot, r = embRow(code), ph = slotPhoto(code, r, slot), dv = slot === 'main' && driveOf(code);
@@ -2126,7 +2187,7 @@ function photoPop(t, code) {
   el.querySelector('[data-cam]').onclick = async () => { closePop(); putPhoto(code, slot, await pickImage(true)); };
   el.querySelector('[data-file]').onclick = async () => { closePop(); putPhoto(code, slot, await pickImage(false)); };
   const dr = el.querySelector('[data-drv]'); if (dr) dr.onclick = () => { closePop(); drivePicker(code, slot); };
-  const v = el.querySelector('[data-view]'); if (v) v.onclick = () => { closePop(); viewPhoto(ph.u); };
+  const v = el.querySelector('[data-view]'); if (v) v.onclick = () => { closePop(); viewPhoto(ph.u, ph.d ? driveUrl(ph.d, 3000) : null); };
   const d = el.querySelector('[data-del]'); if (d) d.onclick = () => { if (!d.dataset.sure) { d.dataset.sure = 1; d.textContent = dv ? '¿Seguro? Tocá de nuevo' : '¿Quitar? Tocá de nuevo'; d.className = 'pbtn red'; return; } closePop(); delPhoto(code, slot); };
 }
 
@@ -2269,7 +2330,7 @@ function fotoAct(t, act, pageEl, ev) {
   const pg = S.pages[+pageEl.dataset.no - 1]; if (!pg || pg.type !== 'foto') return;
   const code = pg.code, r = embRow(code);
   if (S.embOff) return toast('Falta crear la tabla de embalaje en Supabase (archivo 10_embalaje.sql).', 6000);
-  if (act === 'fphoto') { if (t.dataset.has) { const sl = t.dataset.slot === 'main' ? 'main' : +t.dataset.slot, ph = slotPhoto(code, r, sl); return ph && viewPhoto(ph.u); } return t.dataset.menu ? photoMenu(t, code) : photoPop(t, code); }
+  if (act === 'fphoto') { if (t.dataset.has) { const sl = t.dataset.slot === 'main' ? 'main' : +t.dataset.slot, ph = slotPhoto(code, r, sl); return ph && viewPhoto(ph.u, ph.d ? driveUrl(ph.d, 3000) : null); } return t.dataset.menu ? photoMenu(t, code) : photoPop(t, code); }
   if (act === 'fconj') return editProducto(t, code);
   if (act === 'faddbul') return bulSheet(code, null);
   if (act === 'fbul') return bulSheet(code, +t.dataset.i);

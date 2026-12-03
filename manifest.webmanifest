@@ -1,0 +1,16 @@
+{
+  "name": "Planos Race Sport",
+  "short_name": "Planos RS",
+  "description": "Planos y guías de producción por sector y línea de productos.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#E30016",
+  "theme_color": "#16181B",
+  "lang": "es-AR",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

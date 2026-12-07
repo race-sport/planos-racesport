@@ -187,7 +187,7 @@ body.m-foto #btnNew, body.m-foto #btnEd, body.m-foto #btnUndo, body.m-foto #btnB
 .dp-it:hover { border-color: var(--line) } .dp-it.on { border-color: var(--accent) }
 .dp-it .im { aspect-ratio: 1; background: #fff; border: 1px solid var(--line); border-radius: 8px; display: grid; place-items: center; overflow: hidden } .dp-it img { max-width: 100%; max-height: 100%; object-fit: contain }
 .dp-it b { font-size: .8rem; font-weight: 600; overflow-wrap: anywhere } .dp-it small { font-size: .72rem; color: var(--muted) }
-.dp-foot { padding: 4px 0 8px } .dp-foot a { color: var(--accent); font-weight: 700 }
+.dp-foot { padding: 4px 0 8px } .dp-upd { color: var(--muted, #999); margin-right: 12px; font-size: 13px } .dp-foot a { color: var(--accent); font-weight: 700 }
 @media (max-width: 640px) { .dp-grid { grid-template-columns: repeat(2, 1fr) } }
 .bs-new { grid-template-columns: 1fr; color: var(--accent); font-weight: 700; background: color-mix(in srgb, var(--accent) 6%, transparent) } .bs-new small { display: block; color: var(--muted); font-weight: 500 }
 @media (max-width: 640px) {
@@ -997,6 +997,13 @@ function openCambio(anchor, cid, id) {
   };
 }
 
+// en la PC: al pasar el mouse por un botón de foto de Embalaje, ya se piden las fotos del Drive
+$('doc').addEventListener('pointerover', (ev) => {
+  if (!CONFIG.DRIVE_FOTOS_URL || ev.pointerType === 'touch') return;
+  const t = ev.target.closest && ev.target.closest('[data-act="fphoto"]'); if (!t) return;
+  const pe = t.closest('.page'), pg = pe && S.pages[+pe.dataset.no - 1];
+  if (pg && pg.type === 'foto') driveList(pg.code, true).catch(() => {});
+});
 $('doc').addEventListener('click', (ev) => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
   const act = t.dataset.act, pageEl = t.closest('.page'), cid = pageEl.dataset.conj;
@@ -2005,6 +2012,7 @@ async function delPhoto(code, slot) {
 function photoMenu(t, code) {
   const slot = t.dataset.slot === 'main' ? 'main' : +t.dataset.slot, r = embRow(code), ph = slotPhoto(code, r, slot), dv = slot === 'main' && driveOf(code);
   if (DD && DD.btn === t) return closeDD(); closeDD(); closePop();
+  if (CONFIG.DRIVE_FOTOS_URL) driveList(code, true).catch(() => {});
   const opts = [['cam', ph ? 'Reemplazar: sacar foto' : 'Sacar foto'], ['file', ph ? 'Reemplazar: elegir archivo' : 'Elegir archivo']];
   if (CONFIG.DRIVE_FOTOS_URL) opts.push(['drive', ph ? `Reemplazar: elegir del Drive (${code})` : `Elegir del Drive (${code})`]);
   if (ph) opts.push(['adj', 'Ajustar: girar y acercar']);
@@ -2036,6 +2044,22 @@ async function putDrive(code, slot, f) {
     toast('Foto elegida');
   } catch (e) { writeFail(e); }
 }
+/* Lista de fotos del Drive por código: se pide apenas se abre el menú de la foto y se recuerda,
+   así al tocar "Elegir del Drive" ya está (o se muestra la última conocida mientras se actualiza). */
+const DLIST = new Map();
+function driveList(code, fresh) {
+  const c = DLIST.get(code);
+  if (c && c.p && (!fresh || Date.now() - c.t < 15000)) return c.p;
+  const base = CONFIG.DRIVE_FOTOS_URL;
+  const p = fetch(`${base}${base.includes('?') ? '&' : '?'}lista=${encodeURIComponent(code)}`, { cache: 'no-store' }).then(r => r.json()).then(j => {
+    if (j && j.error === undefined && !Array.isArray(j.fotos)) throw new Error('script viejo');
+    try { localStorage.setItem('dl_' + code, JSON.stringify(j)); } catch (e) {}
+    return j;
+  });
+  DLIST.set(code, { p, t: Date.now() }); p.catch(() => DLIST.delete(code));
+  return p;
+}
+function driveListOld(code) { try { return JSON.parse(localStorage.getItem('dl_' + code) || 'null'); } catch (e) { return null; } }
 async function drivePicker(code, slot) {
   closePop(); closeDD();
   const back = document.createElement('div'); back.className = 'bs-back';
@@ -2047,16 +2071,21 @@ async function drivePicker(code, slot) {
   const k = (e) => { if (e.key === 'Escape') close(); }; document.addEventListener('keydown', k);
   el.querySelector('[data-x]').onclick = close; back.onclick = close;
   const r = embRow(code), cur = slotPhoto(code, r, slot), curId = cur && cur.d && cur.d.id;
-  try {
-    const base = CONFIG.DRIVE_FOTOS_URL, j = await (await fetch(`${base}${base.includes('?') ? '&' : '?'}lista=${encodeURIComponent(code)}`, { cache: 'no-store' })).json();
-    if (j && j.error === undefined && !Array.isArray(j.fotos)) throw new Error('script viejo');
-    const fotos = j.fotos || [];
+  let shown = '';
+  const show = (j, viejo) => {
+    const fotos = j.fotos || [], key = JSON.stringify(fotos.map(f => f.id)) + !!viejo;
+    if (key === shown || !el.isConnected) return; shown = key;
     el.querySelector('[data-g]').innerHTML = fotos.length ? fotos.map((f, i) => `<button type="button" class="dp-it${f.id === curId ? ' on' : ''}" data-i="${i}"><span class="im"><img loading="lazy" src="${driveUrl(f, 500)}" alt=""></span><b>${esc(f.n)}</b><small>${f.o ? 'Original' : 'Fondo blanco'} · ${esc(new Date(f.t).toLocaleDateString('es-AR'))}${f.id === curId ? ' · en uso' : ''}</small></button>`).join('')
       : `<div class="bs-empty">No hay fotos en la carpeta ${esc(code)} del Drive todavía.</div>`;
-    el.querySelector('[data-f]').innerHTML = j.carpeta ? `<a href="https://drive.google.com/drive/folders/${encodeURIComponent(j.carpeta)}" target="_blank" rel="noopener">Abrir la carpeta ${esc(code)} en Drive ↗</a>` : '';
+    el.querySelector('[data-f]').innerHTML = (viejo ? '<span class="dp-upd">Actualizando…</span>' : '') + (j.carpeta ? `<a href="https://drive.google.com/drive/folders/${encodeURIComponent(j.carpeta)}" target="_blank" rel="noopener">Abrir la carpeta ${esc(code)} en Drive ↗</a>` : '');
     el.querySelector('[data-g]').onclick = (e) => { const b = e.target.closest('[data-i]'); if (!b) return; close(); putDrive(code, slot, fotos[+b.dataset.i]); };
+  };
+  const old = driveListOld(code); if (old) show(old, true);
+  try {
+    show(await driveList(code, true), false);
   } catch (e) {
     console.warn(e);
+    if (old) { const u = el.querySelector('.dp-upd'); if (u) u.textContent = 'Sin conexión con el Drive: es la última lista conocida.'; return; }
     el.querySelector('[data-g]').innerHTML = `<div class="bs-empty">No pude leer la carpeta del Drive. ${/script viejo/.test(e.message) ? 'Falta actualizar el script de Google (fotos_drive.gs) con la versión nueva.' : 'Revisá la conexión y probá de nuevo.'}</div>`;
   }
 }
@@ -2192,7 +2221,7 @@ function photoPop(t, code) {
     ${ph && ph.src === 'drive' ? `<div class="meta">Esta foto viene de la app de fotos (${esc(ph.d.n || '')}). Si sacás otra acá, esa queda en lugar de esta.</div>` : ''}`);
   el.querySelector('[data-cam]').onclick = async () => { closePop(); putPhoto(code, slot, await pickImage(true)); };
   el.querySelector('[data-file]').onclick = async () => { closePop(); putPhoto(code, slot, await pickImage(false)); };
-  const dr = el.querySelector('[data-drv]'); if (dr) dr.onclick = () => { closePop(); drivePicker(code, slot); };
+  const dr = el.querySelector('[data-drv]'); if (dr) driveList(code, true).catch(() => {}); if (dr) dr.onclick = () => { closePop(); drivePicker(code, slot); };
   const v = el.querySelector('[data-view]'); if (v) v.onclick = () => { closePop(); viewPhoto(ph.u, ph.d ? driveUrl(ph.d, 3000) : null, ph.adj && ph.adj.r); };
   const d = el.querySelector('[data-del]'); if (d) d.onclick = () => { if (!d.dataset.sure) { d.dataset.sure = 1; d.textContent = dv ? '¿Seguro? Tocá de nuevo' : '¿Quitar? Tocá de nuevo'; d.className = 'pbtn red'; return; } closePop(); delPhoto(code, slot); };
 }

@@ -1800,6 +1800,13 @@ function buildFotoDoc() {
 const CAM = (x, y, s, c = '#8a9099') => `<g transform="translate(${x} ${y}) scale(${s})" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7.5h3.2l1.6-2.5h6.4l1.6 2.5H19a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 19H3a1.5 1.5 0 0 1-1.5-1.5V9A1.5 1.5 0 0 1 3 7.5Z"/><circle cx="11" cy="12.6" r="3.6"/><path d="M17.6 4v3M16.1 5.5h3" stroke="${RED}"/></g>`;
 /* medidas del área de foto de cada recuadro (mm), iguales a las de la hoja */
 function photoArea(slot) { const pw = AW - PANEL_W - G, dh = 40, mh = AH - dh - G, dw = (pw - 3 * G) / 4; return slot === 'main' ? { aw: pw - 3, ah: mh - HB - 3 } : { aw: dw - 3, ah: dh - 7.5 - 3 }; }
+/* proporción real de cada foto (la guardada puede no coincidir si la foto cambió o se recortó distinto) */
+S.AR = {};
+function realAr(src, code) {
+  if (!src || S.AR[src]) return; S.AR[src] = 'p';
+  const im = new Image(); im.onload = () => { S.AR[src] = im.naturalWidth / im.naturalHeight; if (S.mode === 'foto') rerenderWhere(pg => pg.type === 'foto' && pg.code === code); }; im.onerror = () => { delete S.AR[src]; }; im.src = src;
+}
+const arOf = (src) => typeof S.AR[src] === 'number' ? S.AR[src] : 0;
 function adjGeom(a, aw, ah) {
   const t = (a.r || 0) * Math.PI / 180, c = Math.abs(Math.cos(t)), sn = Math.abs(Math.sin(t)), ar = a.ar || 1;
   const k = Math.min(aw / (ar * c + sn), ah / (ar * sn + c));
@@ -1821,8 +1828,9 @@ function photoBox(r, slot, x, y, w, h, forPdf, title, sub) {
   if (src) {
     o.push(`<rect x="${ax}" y="${ay}" width="${aw}" height="${ah}" fill="${ph.d ? '#fff' : '#f6f7f8'}"/>`);
     if (ph.adj && ph.adj.ar) {
-      const g = adjGeom(ph.adj, aw, ah), id = ('cp' + r.codigo + slot).replace(/[^A-Za-z0-9]/g, '');
-      o.push(`<clipPath id="${id}"><rect x="${ax}" y="${ay}" width="${aw}" height="${ah}"/></clipPath><g clip-path="url(#${id})"><g transform="translate(${(ax + g.cx).toFixed(3)} ${(ay + g.cy).toFixed(3)}) rotate(${g.r}) scale(${g.z})"><image href="${esc(src)}" x="${(-g.iw / 2).toFixed(3)}" y="${(-g.ih / 2).toFixed(3)}" width="${g.iw.toFixed(3)}" height="${g.ih.toFixed(3)}" preserveAspectRatio="none"/></g></g>`);
+      if (!forPdf) realAr(ph.u, r.codigo);
+      const g = adjGeom({ ...ph.adj, ar: arOf(ph.u) || ph.adj.ar }, aw, ah), id = ('cp' + r.codigo + slot).replace(/[^A-Za-z0-9]/g, '');
+      o.push(`<clipPath id="${id}"><rect x="${ax}" y="${ay}" width="${aw}" height="${ah}"/></clipPath><g clip-path="url(#${id})"><g transform="translate(${(ax + g.cx).toFixed(3)} ${(ay + g.cy).toFixed(3)}) rotate(${g.r}) scale(${g.z})"><image href="${esc(src)}" x="${(-g.iw / 2).toFixed(3)}" y="${(-g.ih / 2).toFixed(3)}" width="${g.iw.toFixed(3)}" height="${g.ih.toFixed(3)}" preserveAspectRatio="xMidYMid meet"/></g></g>`);
     } else o.push(`<image href="${esc(src)}" x="${ax}" y="${ay}" width="${aw}" height="${ah}" preserveAspectRatio="xMidYMid meet"/>`);
     if (!forPdf) o.push(`<g data-act="fphoto" data-slot="${slot}" data-has="1">${hit(ax, ay, aw, ah).replace('class="hit"', 'class="hit ph"')}</g>`);
   } else if (!forPdf) {
@@ -2115,7 +2123,7 @@ async function adjustPhoto(code, slot) {
     im.style.transform = `translate(${g.cx * k}px, ${g.cy * k}px) rotate(${g.r}deg) scale(${g.z}) translate(-50%, -50%)`;
     el.querySelector('[data-fo]').textContent = st.f.toFixed(1).replace('.0', '') + '°'; el.querySelector('[data-zo]').textContent = st.z.toFixed(2).replace(/\.?0+$/, '') + '×';
   };
-  const ready = () => { if (!st.ar) st.ar = im.naturalWidth / im.naturalHeight || 1; paint(); };
+  const ready = () => { st.ar = (im.naturalWidth / im.naturalHeight) || st.ar || 1; paint(); };
   if (im.complete && im.naturalWidth) ready(); else im.onload = ready;
   el.querySelector('[data-rotl]').onclick = () => { st.q -= 1; paint(); };
   el.querySelector('[data-rotr]').onclick = () => { st.q += 1; paint(); };

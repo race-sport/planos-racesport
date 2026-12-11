@@ -2026,9 +2026,10 @@ async function delPhoto(code, slot) {
 function photoMenu(t, code) {
   const slot = t.dataset.slot === 'main' ? 'main' : +t.dataset.slot, r = embRow(code), ph = slotPhoto(code, r, slot), dv = slot === 'main' && driveOf(code);
   if (DD && DD.btn === t) return closeDD(); closeDD(); closePop();
-  if (CONFIG.DRIVE_FOTOS_URL && S.mode !== 'dob') driveList(code, true).catch(() => {});
+  const dkey = S.mode === 'dob' ? dCodes(dobFicha(code))[0] : code;
+  if (CONFIG.DRIVE_FOTOS_URL && dkey) driveList(dkey, true).catch(() => {});
   const opts = [['cam', ph ? 'Reemplazar: sacar foto' : 'Sacar foto'], ['file', ph ? 'Reemplazar: elegir archivo' : 'Elegir archivo']];
-  if (CONFIG.DRIVE_FOTOS_URL && S.mode !== 'dob') opts.push(['drive', ph ? `Reemplazar: elegir del Drive (${code})` : `Elegir del Drive (${code})`]);
+  if (CONFIG.DRIVE_FOTOS_URL) opts.push(['drive', dkey ? (ph ? `Reemplazar: elegir del Drive (${dkey})` : `Elegir del Drive (${dkey})`) : 'Elegir del Drive (por código)']);
   if (ph) opts.push(['adj', 'Ajustar: girar y acercar']);
   opts.push(['view', 'Ver grande']);
   if (ph && ph.src !== 'drive') opts.push(['del', dv ? 'Volver a la de la app de fotos' : 'Quitar foto']);
@@ -2074,12 +2075,14 @@ function driveList(code, fresh) {
   return p;
 }
 function driveListOld(code) { try { return JSON.parse(localStorage.getItem('dl_' + code) || 'null'); } catch (e) { return null; } }
-async function drivePicker(code, slot) {
+async function drivePicker(code, slot, key) {
+  const dob = S.mode === 'dob', cods = dob ? dCodes(dobFicha(code)) : []; key = key || (dob ? cods[0] : code);
+  if (dob && !key) { closePop(); return formPop(document.getElementById('btnProd'), { title: 'Elegir del Drive', fields: [{ label: 'Código del producto en el Drive', value: '', mono: true, ph: 'Ej.: EFO059' }], onSave: async ([v]) => { if (v.trim()) drivePicker(code, slot, v.trim().toUpperCase()); } }); }
   closePop(); closeDD();
   const back = document.createElement('div'); back.className = 'bs-back';
   const el = document.createElement('div'); el.className = 'bsheet dpick'; el.setAttribute('role', 'dialog');
-  el.innerHTML = `<div class="bs-grip" aria-hidden="true"></div><header><div><small>Drive · carpeta ${esc(code)}</small><b>Elegí la foto para ${slot === 'main' ? 'la principal' : 'el detalle ' + (slot + 1)}</b></div><button type="button" class="pbtn" data-x>Cerrar</button></header>
-    <div class="bs-body"><div class="dp-grid" data-g><div class="bs-empty">Buscando fotos en el Drive…</div></div><div class="dp-foot" data-f></div></div>`;
+  el.innerHTML = `<div class="bs-grip" aria-hidden="true"></div><header><div><small>Drive · carpeta ${esc(key)}</small><b>Elegí la foto para ${slot === 'main' ? 'la principal' : 'el detalle ' + (slot + 1)}</b></div><button type="button" class="pbtn" data-x>Cerrar</button></header>
+    <div class="bs-body">${dob ? `<div class="photoacts" style="margin:0 0 10px;flex-wrap:wrap">${cods.map(c => `<button type="button" class="pbtn${c === key ? ' pri' : ''}" data-key="${esc(c)}">${esc(c)}</button>`).join('')}<button type="button" class="pbtn ghost" data-otro>Otro código…</button></div>` : ''}<div class="dp-grid" data-g><div class="bs-empty">Buscando fotos en el Drive…</div></div><div class="dp-foot" data-f></div></div>`;
   document.body.append(back, el); requestAnimationFrame(() => { back.classList.add('open'); el.classList.add('open'); });
   const close = () => { el.classList.remove('open'); back.classList.remove('open'); setTimeout(() => { el.remove(); back.remove(); }, 300); document.removeEventListener('keydown', k); };
   const k = (e) => { if (e.key === 'Escape') close(); }; document.addEventListener('keydown', k);
@@ -2090,13 +2093,15 @@ async function drivePicker(code, slot) {
     const fotos = j.fotos || [], key = JSON.stringify(fotos.map(f => f.id)) + !!viejo;
     if (key === shown || !el.isConnected) return; shown = key;
     el.querySelector('[data-g]').innerHTML = fotos.length ? fotos.map((f, i) => `<button type="button" class="dp-it${f.id === curId ? ' on' : ''}" data-i="${i}"><span class="im"><img loading="lazy" src="${driveUrl(f, 500)}" alt=""></span><b>${esc(f.n)}</b><small>${f.o ? 'Original' : 'Fondo blanco'} · ${esc(new Date(f.t).toLocaleDateString('es-AR'))}${f.id === curId ? ' · en uso' : ''}</small></button>`).join('')
-      : `<div class="bs-empty">No hay fotos en la carpeta ${esc(code)} del Drive todavía.</div>`;
-    el.querySelector('[data-f]').innerHTML = (viejo ? '<span class="dp-upd">Actualizando…</span>' : '') + (j.carpeta ? `<a href="https://drive.google.com/drive/folders/${encodeURIComponent(j.carpeta)}" target="_blank" rel="noopener">Abrir la carpeta ${esc(code)} en Drive ↗</a>` : '');
+      : `<div class="bs-empty">No hay fotos en la carpeta ${esc(key)} del Drive todavía.</div>`;
+    el.querySelector('[data-f]').innerHTML = (viejo ? '<span class="dp-upd">Actualizando…</span>' : '') + (j.carpeta ? `<a href="https://drive.google.com/drive/folders/${encodeURIComponent(j.carpeta)}" target="_blank" rel="noopener">Abrir la carpeta ${esc(key)} en Drive ↗</a>` : '');
     el.querySelector('[data-g]').onclick = (e) => { const b = e.target.closest('[data-i]'); if (!b) return; close(); putDrive(code, slot, fotos[+b.dataset.i]); };
   };
-  const old = driveListOld(code); if (old) show(old, true);
+  el.querySelectorAll('[data-key]').forEach(b => b.onclick = () => { close(); setTimeout(() => drivePicker(code, slot, b.dataset.key), 320); });
+  const ot = el.querySelector('[data-otro]'); if (ot) ot.onclick = () => { const v = prompt('Código del producto en el Drive (ej.: EFO059)'); if (v && v.trim()) { close(); setTimeout(() => drivePicker(code, slot, v.trim().toUpperCase()), 320); } };
+  const old = driveListOld(key); if (old) show(old, true);
   try {
-    show(await driveList(code, true), false);
+    show(await driveList(key, true), false);
   } catch (e) {
     console.warn(e);
     if (old) { const u = el.querySelector('.dp-upd'); if (u) u.textContent = 'Sin conexión con el Drive: es la última lista conocida.'; return; }
@@ -2230,12 +2235,12 @@ function viewPhoto(u, hi, rot) {
 function photoPop(t, code) {
   const slot = t.dataset.slot === 'main' ? 'main' : +t.dataset.slot, r = embRow(code), ph = slotPhoto(code, r, slot), dv = slot === 'main' && driveOf(code);
   const el = openPop(t, `<div class="ph">${slot === 'main' ? (S.mode === 'dob' ? 'Foto del caño doblado' : 'Foto del producto terminado') : (S.mode === 'dob' ? 'Observaciones · foto ' + (slot + 1) : 'Detalle ' + (slot + 1))}</div>
-    <div class="photoacts"><button type="button" class="pbtn pri" data-cam>${'📷'} Sacar foto</button><button type="button" class="pbtn" data-file>Elegir archivo</button>${CONFIG.DRIVE_FOTOS_URL && S.mode !== 'dob' ? `<button type="button" class="pbtn wide2" data-drv>Elegir del Drive · carpeta ${esc(code)}</button>` : ''}</div>
+    <div class="photoacts"><button type="button" class="pbtn pri" data-cam>${'📷'} Sacar foto</button><button type="button" class="pbtn" data-file>Elegir archivo</button>${CONFIG.DRIVE_FOTOS_URL ? `<button type="button" class="pbtn wide2" data-drv>Elegir del Drive · carpeta ${esc(S.mode === 'dob' ? (dCodes(dobFicha(code))[0] || 'por código') : code)}</button>` : ''}</div>
     ${ph ? `<div class="acts"><button type="button" class="pbtn ghost" data-view>Ver grande</button><span class="sp"></span>${ph.src === 'drive' ? '' : `<button type="button" class="pbtn ghost" data-del>${dv ? 'Usar la de la app de fotos' : 'Quitar foto'}</button>`}</div>` : '<div class="meta">En el celular abre la cámara; en la PC podés elegir una foto guardada.</div>'}
     ${ph && ph.src === 'drive' ? `<div class="meta">Esta foto viene de la app de fotos (${esc(ph.d.n || '')}). Si sacás otra acá, esa queda en lugar de esta.</div>` : ''}`);
   el.querySelector('[data-cam]').onclick = async () => { closePop(); putPhoto(code, slot, await pickImage(true)); };
   el.querySelector('[data-file]').onclick = async () => { closePop(); putPhoto(code, slot, await pickImage(false)); };
-  const dr = el.querySelector('[data-drv]'); if (dr) driveList(code, true).catch(() => {}); if (dr) dr.onclick = () => { closePop(); drivePicker(code, slot); };
+  const dr = el.querySelector('[data-drv]'); if (dr) { const k2 = S.mode === 'dob' ? dCodes(dobFicha(code))[0] : code; if (k2) driveList(k2, true).catch(() => {}); } if (dr) dr.onclick = () => { closePop(); drivePicker(code, slot); };
   const v = el.querySelector('[data-view]'); if (v) v.onclick = () => { closePop(); viewPhoto(ph.u, ph.d ? driveUrl(ph.d, 3000) : null, ph.adj && ph.adj.r); };
   const d = el.querySelector('[data-del]'); if (d) d.onclick = () => { if (!d.dataset.sure) { d.dataset.sure = 1; d.textContent = dv ? '¿Seguro? Tocá de nuevo' : '¿Quitar? Tocá de nuevo'; d.className = 'pbtn red'; return; } closePop(); delPhoto(code, slot); };
 }

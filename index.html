@@ -2473,6 +2473,13 @@ function dobSheetSvg(pg, forPdf) {
     o.push(`<rect x="${x}" y="${y}" width="${lw}" height="${rh}" fill="${GRAY}" stroke="${INK}" stroke-width="0.25"/><rect x="${x + lw}" y="${y}" width="${vw}" height="${rh}" fill="#fff" stroke="${INK}" stroke-width="0.25"/>`);
     o.push(T(x + 1.8, y + rh / 2 + 0.75, lab, lab.length > 18 ? 1.75 : 2.05, { w: 700, ls: 0.05 }));
     const v = k === 'maquina' ? (f.maquina || '') : (f[k] || '');
+    if (k === 'maquina' && (!forPdf || DOB_MAQ.includes(v) || !v)) {
+      const pw = (vw - 4) / 3; DOB_MAQ.forEach((m, j) => { const px = x + lw + 1 + j * (pw + 1), on = v === m, lab = m === 'Semiautomática' ? 'SEMIAUTO.' : m.toUpperCase();
+        if (forPdf && !on) return;
+        const g = `<rect x="${px}" y="${y + 1.6}" width="${pw}" height="${rh - 3.2}" rx="1.4" fill="${on ? INK : '#fff'}" stroke="${on ? INK : '#c5c8cd'}" stroke-width="0.3"/>` + T(px + pw / 2, y + rh / 2 + 0.85, lab, 2.3, { a: 'middle', w: 700, c: on ? '#fff' : '#555' });
+        o.push(tap('dmaq', ` data-v="${esc(m)}"`, px, y + 0.5, pw, rh - 1, g)); });
+      return;
+    }
     o.push(tap('dfield', ` data-k="${k}"`, x + lw, y, vw, rh, dVal(x + lw, y, vw, rh, v, k === 'nombre' ? 3.1 : 3.4, { ph: forPdf ? '' : (k === 'maquina' ? 'Elegir máquina' : 'Tocá para cargar'), c: k === 'cod' ? RED : INK, w: k === 'cod' || k === 'nombre' ? 700 : 600, k: 0.6 })));
   }));
   o.push(photoBox(r, 'main', RX, Y, RW, R1, forPdf, 'CROQUIS / REFERENCIA DE LA PIEZA', forPdf ? '' : 'Foto del caño doblado: tocala para verla, cambiarla o girarla'));
@@ -2657,6 +2664,7 @@ function dobAct(t, act, pageEl) {
   if (act === 'dobs') return dobText(t, id, 'obs', 'Observaciones', 'Ej.: nivel de mano parado en la ranura, costura hacia arriba');
   if (act === 'dnotas') return dobText(t, id, 'notas', 'Notas / ajustes', 'Ej.: inoxidable bajar velocidad a 56');
   if (act === 'dtitle') return dobTitle(t, id);
+  if (act === 'dmaq') { const v = f.maquina === t.dataset.v ? '' : t.dataset.v; return setFicha(id, { maquina: v }, v ? `Máquina: ${v}` : 'Quitó la máquina').then(() => toast(v ? 'Máquina: ' + v : 'Máquina quitada'), writeFail); }
   if (act === 'destado') { const v = f.estado === t.dataset.v ? '' : t.dataset.v; return setFicha(id, { estado: v }, v ? `Estado del programa: ${v}` : 'Quitó el estado del programa').then(() => toast(v ? 'Estado: ' + t.textContent.trim() : 'Estado quitado'), writeFail); }
   if (act === 'dok') { const ap = r.aprobado ? null : { fecha: hoy(), quien: myName() || '' }; return saveDob(id, { aprobado: ap }, ap ? `OK final de la ficha (${ap.fecha})` : 'Quitó el OK final').then(() => toast(ap ? `OK final · ${ap.fecha}` : 'OK final quitado'), writeFail); }
   if (act === 'dokfecha') return formPop(t, { title: 'Fecha del OK final', fields: [{ label: 'Fecha', value: (r.aprobado || {}).fecha || hoy(), ph: 'dd/mm/aaaa' }], onSave: async ([v]) => { await saveDob(id, { aprobado: { ...(r.aprobado || {}), fecha: v || hoy() } }, `Fecha del OK final: ${v}`); toast('Fecha guardada'); } });

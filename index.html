@@ -1803,7 +1803,7 @@ function buildFotoDoc() {
 }
 const CAM = (x, y, s, c = '#8a9099') => `<g transform="translate(${x} ${y}) scale(${s})" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7.5h3.2l1.6-2.5h6.4l1.6 2.5H19a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 19H3a1.5 1.5 0 0 1-1.5-1.5V9A1.5 1.5 0 0 1 3 7.5Z"/><circle cx="11" cy="12.6" r="3.6"/><path d="M17.6 4v3M16.1 5.5h3" stroke="${RED}"/></g>`;
 /* medidas del área de foto de cada recuadro (mm), iguales a las de la hoja */
-function photoArea(slot) { if (S.mode === 'dob') return slot === 'main' ? { aw: DOBL.RW - 3, ah: DOBL.R1 - HB - 3 } : { aw: DOBL.RW - 3, ah: DOBL.OPH - 7.5 - 3 }; const pw = AW - PANEL_W - G, dh = 40, mh = AH - dh - G, dw = (pw - 3 * G) / 4; return slot === 'main' ? { aw: pw - 3, ah: mh - HB - 3 } : { aw: dw - 3, ah: dh - 7.5 - 3 }; }
+function photoArea(slot) { if (S.mode === 'dob') return slot === 'main' ? { aw: DOBL.RW - 3, ah: DOBL.R1 - HB - 3 } : { aw: DOBL.RW - 3, ah: (slot ? DOBL.R2h - DOBL.OPH : DOBL.OPH) - 7.5 - 3 }; const pw = AW - PANEL_W - G, dh = 40, mh = AH - dh - G, dw = (pw - 3 * G) / 4; return slot === 'main' ? { aw: pw - 3, ah: mh - HB - 3 } : { aw: dw - 3, ah: dh - 7.5 - 3 }; }
 /* proporción real de cada foto (la guardada puede no coincidir si la foto cambió o se recortó distinto) */
 S.AR = {};
 function realAr(src, code) {
@@ -2032,7 +2032,7 @@ function photoMenu(t, code) {
   opts.push(['view', 'Ver grande']);
   if (ph && ph.src !== 'drive') opts.push(['del', dv ? 'Volver a la de la app de fotos' : 'Quitar foto']);
   const el = document.createElement('div'); el.className = 'dd cond pmenu'; el.setAttribute('role', 'menu');
-  el.innerHTML = `<div class="ddh">${slot === 'main' ? (S.mode === 'dob' ? 'Croquis' : 'Foto principal') : (S.mode === 'dob' ? 'Foto de observaciones' : 'Detalle ' + (slot + 1))}${ph && ph.src === 'drive' ? ' · de la app de fotos' : ''}</div>` + opts.map(([k, n], i) => `<button type="button" role="menuitem" style="--k:${i}" data-pm="${k}"${k === 'del' ? ' class="warn"' : ''}>${n}</button>`).join('');
+  el.innerHTML = `<div class="ddh">${slot === 'main' ? (S.mode === 'dob' ? 'Croquis' : 'Foto principal') : (S.mode === 'dob' ? 'Observaciones · foto ' + (slot + 1) : 'Detalle ' + (slot + 1))}${ph && ph.src === 'drive' ? ' · de la app de fotos' : ''}</div>` + opts.map(([k, n], i) => `<button type="button" role="menuitem" style="--k:${i}" data-pm="${k}"${k === 'del' ? ' class="warn"' : ''}>${n}</button>`).join('');
   document.body.appendChild(el);
   const rc = t.getBoundingClientRect(); el.style.left = Math.max(8, Math.min(rc.right - el.offsetWidth, innerWidth - el.offsetWidth - 8)) + 'px'; el.style.top = (rc.bottom + 6) + 'px';
   t.setAttribute('aria-expanded', 'true'); DD = { el, btn: t };
@@ -2228,7 +2228,7 @@ function viewPhoto(u, hi, rot) {
 }
 function photoPop(t, code) {
   const slot = t.dataset.slot === 'main' ? 'main' : +t.dataset.slot, r = embRow(code), ph = slotPhoto(code, r, slot), dv = slot === 'main' && driveOf(code);
-  const el = openPop(t, `<div class="ph">${slot === 'main' ? (S.mode === 'dob' ? 'Foto del caño doblado' : 'Foto del producto terminado') : (S.mode === 'dob' ? 'Foto de observaciones' : 'Detalle ' + (slot + 1))}</div>
+  const el = openPop(t, `<div class="ph">${slot === 'main' ? (S.mode === 'dob' ? 'Foto del caño doblado' : 'Foto del producto terminado') : (S.mode === 'dob' ? 'Observaciones · foto ' + (slot + 1) : 'Detalle ' + (slot + 1))}</div>
     <div class="photoacts"><button type="button" class="pbtn pri" data-cam>${'📷'} Sacar foto</button><button type="button" class="pbtn" data-file>Elegir archivo</button>${CONFIG.DRIVE_FOTOS_URL && S.mode !== 'dob' ? `<button type="button" class="pbtn wide2" data-drv>Elegir del Drive · carpeta ${esc(code)}</button>` : ''}</div>
     ${ph ? `<div class="acts"><button type="button" class="pbtn ghost" data-view>Ver grande</button><span class="sp"></span>${ph.src === 'drive' ? '' : `<button type="button" class="pbtn ghost" data-del>${dv ? 'Usar la de la app de fotos' : 'Quitar foto'}</button>`}</div>` : '<div class="meta">En el celular abre la cámara; en la PC podés elegir una foto guardada.</div>'}
     ${ph && ph.src === 'drive' ? `<div class="meta">Esta foto viene de la app de fotos (${esc(ph.d.n || '')}). Si sacás otra acá, esa queda en lugar de esta.</div>` : ''}`);
@@ -2423,7 +2423,7 @@ const dCodes = (f) => dt(f && f.cod).toUpperCase().split(/[\s,;]+/).filter(Boole
 function dobPos(f) { const m = LPOS[f.linea] || new Map(); let best = null; dCodes(f).forEach(c => { const p = m.get(c); if (p && (!best || p.k < best.k)) best = p; }); return best; }
 const DOB_MAP = Object.fromEntries(DOB_SEED.fichas.map((f, i) => [f.id, { ...f, _o: i }]));
 const DOBL = { LW: 160, RW: AW - 160 - G, R1: 60, R2y: AY + 60 + G, R3h: 21 };
-DOBL.RX = AX + DOBL.LW + G; DOBL.R3y = AY + AH - DOBL.R3h; DOBL.R2h = DOBL.R3y - G - DOBL.R2y; DOBL.OPH = 34;
+DOBL.RX = AX + DOBL.LW + G; DOBL.R3y = AY + AH - DOBL.R3h; DOBL.R2h = DOBL.R3y - G - DOBL.R2y; DOBL.OPH = DOBL.R2h / 2;
 const DOB_COLS = {
   cnc: { h: [['PASO', 12], ['AVANCE', 30, 'mm'], ['VEL.', 19, 'avance'], ['ALABEO', 30, '°'], ['VEL.', 19, 'alabeo'], ['CURVADO', 31, '°'], ['VEL.', 19, 'curvado']], n: 6, lab: ['Avance (mm)', 'Velocidad de avance', 'Alabeo (°)', 'Velocidad de alabeo', 'Curvado (°)', 'Velocidad de curvado'] },
   ref: { h: [['PASO', 12], ['DESCRIPCIÓN', 46], ['DISTANCIA', 34, 'mm desde referencia'], ['ÁNGULO', 32, '°'], ['ALABEO / CORRECCIÓN', 36, '°']], n: 4, lab: ['Descripción', 'Distancia (mm desde referencia)', 'Ángulo (°)', 'Alabeo / corrección (°)'] },
@@ -2515,18 +2515,14 @@ function dobSheetSvg(pg, forPdf) {
   }
   o.push(`<rect x="${X}" y="${ty0}" width="${LW}" height="${hh + nr * rH}" fill="none" stroke="${INK}" stroke-width="0.35" pointer-events="none"/>`);
   /* observaciones: foto + texto */
-  o.push(photoBox(r, 0, RX, R2y, RW, OPH, forPdf, 'OBSERVACIONES · FOTO'));
-  const oy = R2y + OPH, ohh = R2y + R2h - oy, obs = f.obs || '', lines = dWrap(dt(obs), 3, RW - 6), maxL = Math.max(1, Math.floor((ohh - 4) / 4));
-  const ot = [`<rect x="${RX}" y="${oy}" width="${RW}" height="${ohh}" fill="${dq(obs) ? '#fff8e1' : '#fff'}" stroke="${INK}" stroke-width="0.35"/>`];
-  if (obs) lines.slice(0, maxL).forEach((ln, i) => ot.push(T(RX + 3, oy + 5 + i * 4, i === maxL - 1 && lines.length > maxL ? clip(ln + ' …', 3, RW - 6) : ln, 3, { w: 600 })));
-  else if (!forPdf) ot.push(T(RX + 3, oy + 5.5, 'Tocá para escribir observaciones (nivel, costura, perforación…)', 2.5, { c: '#9a9ea4' }));
-  o.push(forPdf ? ot.join('') : `<g data-act="dobs">${hit(RX, oy, RW, ohh)}${ot.join('')}</g>`);
+  o.push(photoBox(r, 0, RX, R2y, RW, OPH, forPdf, 'OBSERVACIONES · FOTO 1'));
+  o.push(photoBox(r, 1, RX, R2y + OPH, RW, R2h - OPH, forPdf, 'OBSERVACIONES · FOTO 2'));
   /* estado / notas / OK final */
   const okw = 76, nw = AW - okw - G;
-  const nx = X, notas = f.notas || '', nl = dWrap(dt(notas), 2.6, nw - 6), nmax = 3;
-  const nt = [`<rect x="${nx}" y="${R3y}" width="${nw}" height="${R3h}" fill="${dq(notas) ? '#fff8e1' : '#fafafa'}" stroke="${INK}" stroke-width="0.35"/>`, T(nx + 2.5, R3y + 4.6, 'NOTAS / AJUSTES ADICIONALES', 2.3, { w: 700, ls: 0.15 })];
+  const nx = X, notas = [f.obs, f.notas].filter(Boolean).join('\n'), nl = dWrap(dt(notas), 2.6, nw - 6), nmax = 3;
+  const nt = [`<rect x="${nx}" y="${R3y}" width="${nw}" height="${R3h}" fill="${dq(notas) ? '#fff8e1' : '#fafafa'}" stroke="${INK}" stroke-width="0.35"/>`, T(nx + 2.5, R3y + 4.6, 'NOTAS / OBSERVACIONES', 2.3, { w: 700, ls: 0.15 })];
   if (notas) nl.slice(0, nmax).forEach((ln, i) => nt.push(T(nx + 2.5, R3y + 9.4 + i * 3.7, i === nmax - 1 && nl.length > nmax ? clip(ln + ' …', 2.6, nw - 6) : ln, 2.6, { w: 600 })));
-  else if (!forPdf) nt.push(T(nx + 2.5, R3y + 10, 'Tocá para anotar ajustes (velocidad, bala, inoxidable…)', 2.4, { c: '#9a9ea4' }));
+  else if (!forPdf) nt.push(T(nx + 2.5, R3y + 10, 'Tocá para anotar (nivel, costura, perforación, velocidad, bala…)', 2.4, { c: '#9a9ea4' }));
   o.push(forPdf ? nt.join('') : `<g data-act="dnotas">${hit(nx, R3y, nw, R3h)}${nt.join('')}</g>`);
   const kx = nx + nw + G, ap = r.aprobado, GRN = '#1f7a46';
   o.push(`<rect x="${kx}" y="${R3y}" width="${okw}" height="${R3h}" fill="${ap ? '#eaf5ee' : '#fff'}" stroke="${INK}" stroke-width="0.35"/>`);
@@ -2684,7 +2680,7 @@ function dobAct(t, act, pageEl) {
   if (act === 'drow') return dobRowPop(t, id, +t.dataset.i);
   if (act === 'daddrow') return dobRowPop(t, id, (f.pasos || []).length);
   if (act === 'dobs') return dobText(t, id, 'obs', 'Observaciones', 'Ej.: nivel de mano parado en la ranura, costura hacia arriba');
-  if (act === 'dnotas') return dobText(t, id, 'notas', 'Notas / ajustes', 'Ej.: inoxidable bajar velocidad a 56');
+  if (act === 'dnotas') return formPop(t, { title: `Notas / observaciones · ${esc(dt(f.nombre))}`, wide: true, fields: [{ label: 'Notas y observaciones' + (dq(f.notas) || dq(f.obs) ? ' (tenía duda)' : ''), value: dt([f.obs, f.notas].filter(Boolean).join('\n')), multi: true, ph: 'Ej.: nivel de mano parado, costura hacia arriba; inoxidable bajar velocidad a 56' }], onSave: async ([v]) => { await setFicha(id, { notas: v, obs: '' }, 'Editó las notas'); toast('Guardado'); } });
   if (act === 'dtitle') return dobTitle(t, id);
   if (act === 'dmaq') { const v = f.maquina === t.dataset.v ? '' : t.dataset.v; return setFicha(id, { maquina: v }, v ? `Máquina: ${v}` : 'Quitó la máquina').then(() => toast(v ? 'Máquina: ' + v : 'Máquina quitada'), writeFail); }
   if (act === 'destado') { const v = f.estado === t.dataset.v ? '' : t.dataset.v; return setFicha(id, { estado: v }, v ? `Estado del programa: ${v}` : 'Quitó el estado del programa').then(() => toast(v ? 'Estado: ' + t.textContent.trim() : 'Estado quitado'), writeFail); }

@@ -1727,7 +1727,7 @@ async function startNov() {
     sb.channel('novedades').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'novedades' }, (pl) => { if (pl.new) addNov(pl.new, true); }).subscribe();
   } catch (e) { NOV.on = false; console.warn('novedades no disponible', e); }
 }
-function writeFail(e) { console.error(e); toast(navigator.onLine ? 'No se pudo guardar. Probá de nuevo.' : 'Sin internet: no se guardó.'); }
+function writeFail(e) { console.error(e); if (e && e.shown) return; toast(navigator.onLine ? 'No se pudo guardar. Probá de nuevo.' : 'Sin internet: no se guardó.'); }
 function setLive(on, txt) { $('live').classList.toggle('on', on); $('liveTxt').textContent = txt; }
 const catOrd = (c) => { const i = CATS.indexOf(c.categoria); return i < 0 ? 9 : i; };
 function sortConjs(list) { return list.sort((a, b) => catOrd(a) - catOrd(b) || (a.marca || '').localeCompare(b.marca || '') || (isCode(b.codigo || b.id) - isCode(a.codigo || a.id)) || (a.codigo || a.id).localeCompare(b.codigo || b.id, 'es', { numeric: true })); }
@@ -2522,13 +2522,8 @@ function dobSheetSvg(pg, forPdf) {
   else if (!forPdf) ot.push(T(RX + 3, oy + 5.5, 'Tocá para escribir observaciones (nivel, costura, perforación…)', 2.5, { c: '#9a9ea4' }));
   o.push(forPdf ? ot.join('') : `<g data-act="dobs">${hit(RX, oy, RW, ohh)}${ot.join('')}</g>`);
   /* estado / notas / OK final */
-  const ew = 66, okw = 76, nw = AW - ew - okw - 2 * G, est = f.estado || '';
-  o.push(`<rect x="${X}" y="${R3y}" width="${ew}" height="${R3h}" fill="#fff" stroke="${INK}" stroke-width="0.35"/>`, T(X + 2.5, R3y + 4.6, 'ESTADO DEL PROGRAMA', 2.3, { w: 700, ls: 0.15 }));
-  [['prueba', 'PRUEBA'], ['validado', 'VALIDADO'], ['produccion', 'PRODUCCIÓN']].forEach(([k, lab], i) => {
-    const bx = X + 2.5 + i * 20, by = R3y + 10, on = est === k, C = k === 'produccion' ? '#1f7a46' : k === 'validado' ? '#1a56c4' : '#d98a00';
-    const g = `<rect x="${bx}" y="${by}" width="5" height="5" rx="0.8" fill="${on ? C : '#fff'}" stroke="${on ? C : '#777'}" stroke-width="0.35"/>` + (on ? `<path d="M${bx + 1.1} ${by + 2.6} l1.2 1.2 l2.4 -2.7" fill="none" stroke="#fff" stroke-width="0.7" stroke-linecap="round"/>` : '') + T(bx + 6.3, by + 3.8, lab, 2.1, { w: 700, c: on ? C : '#555' });
-    o.push(tap('destado', ` data-v="${k}"`, bx - 1, by - 2, 19.5, 9, g)); });
-  const nx = X + ew + G, notas = f.notas || '', nl = dWrap(dt(notas), 2.6, nw - 6), nmax = 3;
+  const okw = 76, nw = AW - okw - G;
+  const nx = X, notas = f.notas || '', nl = dWrap(dt(notas), 2.6, nw - 6), nmax = 3;
   const nt = [`<rect x="${nx}" y="${R3y}" width="${nw}" height="${R3h}" fill="${dq(notas) ? '#fff8e1' : '#fafafa'}" stroke="${INK}" stroke-width="0.35"/>`, T(nx + 2.5, R3y + 4.6, 'NOTAS / AJUSTES ADICIONALES', 2.3, { w: 700, ls: 0.15 })];
   if (notas) nl.slice(0, nmax).forEach((ln, i) => nt.push(T(nx + 2.5, R3y + 9.4 + i * 3.7, i === nmax - 1 && nl.length > nmax ? clip(ln + ' …', 2.6, nw - 6) : ln, 2.6, { w: 600 })));
   else if (!forPdf) nt.push(T(nx + 2.5, R3y + 10, 'Tocá para anotar ajustes (velocidad, bala, inoxidable…)', 2.4, { c: '#9a9ea4' }));
@@ -2572,7 +2567,7 @@ function dobCoverSvg(pg, forPdf) {
   const how = [['BUSCAR', 'Buscá el código o el vehículo arriba, o tocá un código en el índice para ir a su ficha.'],
     ['EDITAR', 'Tocá cualquier dato o paso para corregirlo. Lo amarillo con "?" no se leía bien o el código es dudoso: revisalo con el operario.'],
     ['SIN FICHA', 'En el índice, los códigos sin ficha dicen "crear ficha": tocalo y se arma la hoja para ese código.'],
-    ['OK FINAL', 'Marcá máquina y estado (prueba, validado, producción) y tildá OK final cuando la ficha está confirmada.']];
+    ['OK FINAL', 'Elegí la máquina y tildá OK final cuando la ficha está confirmada.']];
   how.forEach(([k, v], i) => { const yy = 116 + i * 9.5; o.push(T(M, yy, k, 3, { w: 700 }), T(M + 40, yy, v, 2.9, { c: '#333' }));
     o.push(`<line x1="${M}" y1="${yy + 4}" x2="${PW - M}" y2="${yy + 4}" stroke="#e3e5e8" stroke-width="0.2"/>`); });
   if (S.linea === 'enganches') { o.push(T(M, 158, 'NOTAS GENERALES DEL CUADERNO', 2.8, { w: 700, ls: 0.2 }));
@@ -2615,14 +2610,15 @@ function dobSearch(words) {
 }
 /* ---- guardar */
 async function saveDob(id, patch, nov) {
-  if (S.dobOff) { toast('Falta crear la tabla de doblado en Supabase (archivo 12_doblado.sql).', 6000); throw new Error('sin tabla'); }
+  if (S.dobOff) await loadDob(); /* por si la tabla se creó con la página ya abierta */
+  if (S.dobOff) { toast('Falta crear la tabla de doblado en Supabase (archivo 12_doblado.sql). Si ya la creaste, recargá la página.', 7000); const e = new Error('sin tabla'); e.shown = true; throw e; }
   const prev = S.DB[id], row = { ...(prev || { codigo: id }), ...patch, codigo: id, actualizado: new Date().toISOString() };
   S.DB[id] = row; rerenderFoto(id);
   try {
     const r = await sb.from('doblado').upsert(row, { onConflict: 'codigo' }).select(); if (r.error) throw r.error;
     if (r.data && r.data[0]) S.DB[id] = { ...row, ...r.data[0] };
     if (nov) logNov('dob:' + id, nov);
-  } catch (e) { if (prev) S.DB[id] = prev; else delete S.DB[id]; rerenderFoto(id); throw e; }
+  } catch (e) { if (prev) S.DB[id] = prev; else delete S.DB[id]; rerenderFoto(id); console.error('doblado', e); toast('No se pudo guardar: ' + (e.message || e.code || 'error'), 8000); e.shown = true; throw e; }
 }
 const setFicha = (id, ch, nov) => saveDob(id, { ficha: { ...dobFicha(id), ...ch } }, nov);
 function relayoutDob(goId) { if (S.mode !== 'dob') return; const cur = S.cur; buildDoc(); mountDoc(); if (goId && S.fpage[goId]) goPage(S.fpage[goId], true); else goPage(Math.min(cur, S.pages.length)); }
@@ -2698,6 +2694,7 @@ function dobAct(t, act, pageEl) {
 async function loadDob() {
   try { const rows = await fetchAll('doblado', '*'); S.DB = Object.fromEntries(rows.map(r => [r.codigo, r])); S.dobOff = false; }
   catch (e) { console.warn('doblado no disponible', e); S.dobOff = true; return; }
+  if (S.dobSub) return; S.dobSub = true;
   sb.channel('doblado').on('postgres_changes', { event: '*', schema: 'public', table: 'doblado' }, (pl) => {
     const row = pl.new && pl.new.codigo ? pl.new : null; if (!row) return;
     const was = S.DB[row.codigo], struct = !was || !!was.borrado !== !!row.borrado || ((was.ficha || {}).nombre !== (row.ficha || {}).nombre) || ((was.ficha || {}).cod !== (row.ficha || {}).cod);
